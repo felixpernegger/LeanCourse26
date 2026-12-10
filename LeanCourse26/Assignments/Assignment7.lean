@@ -17,21 +17,25 @@ def principal {α : Type*} (s : Set α) : Filter α
     where
   sets := { t | s ⊆ t }
   univ_sets := by
-    sorry
+    exact subset_univ s
   sets_of_superset := by
-    sorry
+    intro x y hx hxy
+    exact hx.trans hxy
   inter_sets := by
-    sorry
+    intro x y hx hy
+    exact subset_inter hx hy
 
 -- Work out the details in the definition of the atTop filter.
 example : Filter ℕ :=
   { sets := { s | ∃ a, ∀ b, a ≤ b → b ∈ s }
     univ_sets := by
-      sorry
+      exact ⟨0, fun _ _ ↦ mem_univ _⟩
     sets_of_superset := by
-      sorry
+      rintro x y ⟨a, ha⟩ hxy
+      exact ⟨a, fun b hb ↦ hxy (ha b hb)⟩
     inter_sets := by
-      sorry
+      rintro x y ⟨a, ha⟩ ⟨b, hb⟩
+      exact ⟨max a b, fun c hc ↦ ⟨ha c (le_of_max_le_left hc), hb c (le_of_max_le_right hc)⟩⟩
   }
 
 -- Harder: show the same result, over any pre-order. You may have to adjust your proof
@@ -39,11 +43,13 @@ example : Filter ℕ :=
 example {α : Type*} [Nonempty α] [SemilatticeSup α] : Filter α :=
   { sets := { s | ∃ a, ∀ b, a ≤ b → b ∈ s }
     univ_sets := by
-      sorry
+      exact ⟨Classical.arbitrary α, fun _ _ ↦ mem_univ _⟩
     sets_of_superset := by
-      sorry
+      rintro x y ⟨a, ha⟩ hxy
+      exact ⟨a, fun b hb ↦ hxy (ha b hb)⟩
     inter_sets := by
-      sorry
+      rintro x y ⟨a, ha⟩ ⟨b, hb⟩
+      exact ⟨a ⊔ b, fun c hc ↦ ⟨ha c (le_sup_left.trans hc), hb c (le_sup_right.trans hc)⟩⟩
   }
 
 
@@ -57,7 +63,9 @@ example {ι : Type*} {L : Filter ι} {f g : ι → ℝ} (h1 : ∀ᶠ i in L, f i
 
 example {ι : Type*} {L : Filter ι} {a b : ι → ℤ} (h1 : ∀ᶠ i in L, a i ≤ b i + 1)
     (h2 : ∀ᶠ i in L, b i ≤ a i + 1) : ∀ᶠ i in L, |a i - b i| ≤ 1 := by
-  sorry
+  filter_upwards [h1, h2] with i h1 h2
+  rw [abs_le]
+  constructor <;> linarith
 
 /- The goal of the following exercise is to prove that
 the regular open sets in a topological space form a complete lattice.
@@ -113,24 +121,34 @@ If you know category theory, this is an *adjunction* between orders
 def cl (U : RegularOpens X) : Closeds X where
   carrier := closure U
   isClosed' := by
-    sorry
+    exact isClosed_closure
 
 /- The interior of a closed set. You will have to prove yourself that it is regular open. -/
 @[simps]
 def _root_.TopologicalSpace.Closeds.int (C : Closeds X) : RegularOpens X where
   carrier := interior C
   isOpen := by
-    sorry
+    exact isOpen_interior
   regular' := by
-    sorry
+    apply subset_antisymm
+    · exact interior_mono (closure_minimal interior_subset C.isClosed)
+    · exact interior_maximal subset_closure isOpen_interior
 
 /- Now let's show the relation between these two operations. -/
 lemma cl_le_iff {U : RegularOpens X} {C : Closeds X} :
     U.cl ≤ C ↔ U ≤ C.int := by
-  sorry
+  rw [le_def, ← SetLike.coe_subset_coe]
+  change closure (U : Set X) ⊆ C ↔ (U : Set X) ⊆ interior C
+  constructor
+  · intro h
+    calc (U : Set X) = interior (closure U) := U.regular.symm
+      _ ⊆ interior C := interior_mono h
+  · intro h
+    exact closure_minimal (h.trans interior_subset) C.isClosed
 
 @[simp] lemma cl_int : U.cl.int = U := by
-  sorry
+  apply ext
+  simp
 
 /- This gives us a GaloisCoinsertion. -/
 
@@ -163,12 +181,33 @@ precisely when one element is in the orbit of the other. -/
 def orbitOf (x : X) : Set X := range (fun g : G ↦ g • x)
 
 lemma orbitOf_eq_iff (x y : X) : orbitOf G x = orbitOf G y ↔ y ∈ orbitOf G x := by
-  sorry
+  constructor
+  · intro h
+    rw [h]
+    exact ⟨1, one_smul G y⟩
+  · rintro ⟨g, rfl⟩
+    ext z
+    constructor
+    · rintro ⟨h, rfl⟩
+      exact ⟨h * g⁻¹, by simp [mul_smul]⟩
+    · rintro ⟨h, rfl⟩
+      exact ⟨h * g, by simp [mul_smul]⟩
 
 /- Define the stabilizer of an element `x` as the subgroup of elements
 `g ∈ G` that satisfy `g • x = x`. -/
-def stabilizerOf (x : X) : Subgroup G :=
-  sorry
+def stabilizerOf (x : X) : Subgroup G where
+  carrier := {g | g • x = x}
+  mul_mem' := by
+    intro a b ha hb
+    simp only [mem_ofPred_eq] at *
+    rw [mul_smul, hb, ha]
+  one_mem' := by simp
+  inv_mem' := by
+    intro a ha
+    simp only [mem_ofPred_eq] at *
+    rw [inv_smul_eq_iff, ha]
+
+@[simp] lemma mem_stabilizerOf {x : X} {g : G} : g ∈ stabilizerOf G x ↔ g • x = x := Iff.rfl
 
 -- This is a lemma that allows `simp` to simplify `x ≈ y` in the proof below.
 @[simp] theorem leftRel_iff {x y : G} {s : Subgroup G} :
@@ -183,8 +222,26 @@ and use `Equiv.ofBijective` to get an equivalence.
 
 
 
+/-- The forward map `gH ↦ g • x`. -/
+def orbitMap (x : X) : G ⧸ stabilizerOf G x → orbitOf G x :=
+  Quotient.lift (s := QuotientGroup.leftRel (stabilizerOf G x))
+    (fun g ↦ ⟨g • x, g, rfl⟩) (by
+      intro a b hab
+      simp only [leftRel_iff, mem_stabilizerOf, mul_smul, inv_smul_eq_iff] at hab
+      exact Subtype.ext hab.symm)
+
+lemma orbitMap_bijective (x : X) : Bijective (orbitMap G x) := by
+  constructor
+  · intro a b h
+    induction a using QuotientGroup.induction_on with | H a => ?_
+    induction b using QuotientGroup.induction_on with | H b => ?_
+    rw [QuotientGroup.eq, mem_stabilizerOf, mul_smul, inv_smul_eq_iff]
+    exact (congrArg Subtype.val h).symm
+  · rintro ⟨y, g, rfl⟩
+    exact ⟨g, rfl⟩
+
 def orbit_stabilizer_theorem (x : X) : G ⧸ stabilizerOf G x ≃ orbitOf G x :=
-  sorry
+  Equiv.ofBijective (orbitMap G x) (orbitMap_bijective G x)
 
 
 end GroupActions
@@ -204,11 +261,22 @@ linear map using a `let` statement.
 -/
 example [IsDomain R] [FiniteDimensional K R] : IsField R where
   exists_pair_ne := by
-    sorry
+    exact ⟨0, 1, zero_ne_one⟩
   mul_comm := by
-    sorry
+    exact mul_comm
   mul_inv_cancel := by
-    sorry
+    intro a ha
+    let f : R →ₗ[K] R :=
+      { toFun := fun b ↦ a * b
+        map_add' := mul_add a
+        map_smul' := by
+          intro c b
+          simp }
+    have hinj : Injective f := by
+      intro b c h
+      exact mul_left_cancel₀ ha h
+    obtain ⟨b, hb⟩ := LinearMap.injective_iff_surjective.mp hinj 1
+    exact ⟨b, hb⟩
 
 end LinearAlgebra
 
@@ -229,10 +297,32 @@ def MyTendsto {X Y : Type*} (f : X → Y)
 
 lemma _root_.IsOpen.exists_Ioo_subset' {s : Set ℝ} {x : ℝ} (hs : IsOpen s) (hx : x ∈ s) :
     ∃ a b, a < b ∧ x ∈ Ioo a b ∧ Ioo a b ⊆ s := by
-  sorry
+  obtain ⟨a, b, hxab, hab⟩ := mem_nhds_iff_exists_Ioo_subset.mp (hs.mem_nhds hx)
+  exact ⟨a, b, hxab.1.trans hxab.2, hxab, hab⟩
 
 example (u : ℕ → ℝ) (x : ℝ) : MyTendsto u atTop (𝓝 x) ↔ ∀ ε > 0, ∃ N, ∀ n ≥ N, |u n - x| < ε := by
-  sorry
+  unfold MyTendsto
+  constructor
+  · intro h ε hε
+    have hmem : Ioo (x - ε) (x + ε) ∈ map u atTop :=
+      h (Ioo_mem_nhds (by linarith) (by linarith))
+    rw [mem_map, mem_atTop_sets] at hmem
+    obtain ⟨N, hN⟩ := hmem
+    refine ⟨N, fun n hn ↦ ?_⟩
+    obtain ⟨h1, h2⟩ := hN n hn
+    rw [abs_lt]
+    constructor <;> linarith
+  · intro h s hs
+    obtain ⟨t, hts, ht, hxt⟩ := mem_nhds_iff.mp hs
+    obtain ⟨a, b, -, ⟨hax, hxb⟩, hab⟩ := ht.exists_Ioo_subset' hxt
+    obtain ⟨N, hN⟩ := h (min (x - a) (b - x)) (lt_min (by linarith) (by linarith))
+    rw [mem_map, mem_atTop_sets]
+    refine ⟨N, fun n hn ↦ hts (hab ?_)⟩
+    have h1 := hN n hn
+    rw [abs_lt] at h1
+    have h2 := min_le_left (x - a) (b - x)
+    have h3 := min_le_right (x - a) (b - x)
+    constructor <;> linarith
 
 
 
